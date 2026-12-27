@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Pengeluaran Harian</title>
+<meta name="claude:search" content="Aplikasi catatan pengeluaran harian dengan rekap bulanan. Catat nominal, kategori, dan keterangan, lalu lihat total per hari, per kategori, dan per bulan. Disebut juga expense tracker.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+    --bg:#f1f5f1;--kartu:#fff;--teks:#17251d;--redup:#57685e;--garis:#cfdad2;--aksen:#17754d;--atas:#fff}
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
+    --bg:#101814;--kartu:#19241e;--teks:#e7f0ea;--redup:#9db0a5;--garis:#32443a;--aksen:#63d29c;--atas:#08130d}}
+  :root[data-theme="dark"]{color-scheme:dark;--bg:#101814;--kartu:#19241e;--teks:#e7f0ea;--redup:#9db0a5;--garis:#32443a;--aksen:#63d29c;--atas:#08130d}
+  html{scroll-padding-top:env(safe-area-inset-top,0px)}
+  *,*::before,*::after{box-sizing:inherit}
+  body{margin:0;background:var(--bg);color:var(--teks);font-family:system-ui,sans-serif}
+  main{max-width:520px;margin:auto;padding:20px 16px}
+  h1{font-size:1.4rem;margin:0}
+  h2{font-size:1rem;margin:0 0 8px}
+  .kartu{background:var(--kartu);border:1px solid var(--garis);border-radius:12px;padding:14px;margin-top:12px}
+  input,select,button{font:inherit;padding:10px;border:1px solid var(--garis);border-radius:8px;
+    background:var(--bg);color:var(--teks);width:100%;margin-top:8px}
+  button{background:var(--aksen);color:var(--atas);font-weight:700;cursor:pointer;border:0}
+  .total{font-size:2rem;font-weight:700;color:var(--aksen);font-variant-numeric:tabular-nums}
+  .kecil{color:var(--redup);font-size:.85rem}
+  .baris{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--garis)}
+  .hapus{width:auto;margin:0;padding:4px 10px;background:none;color:var(--redup);border:1px solid var(--garis);font-weight:400}
+  .menu{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:4px}
+  dialog{width:min(480px,calc(100% - 24px));max-height:80vh;overflow:auto;background:var(--kartu);color:var(--teks);
+    border:1px solid var(--garis);border-radius:14px;padding:16px}
+  dialog::backdrop{background:rgba(0,0,0,.55)}
+  #tgl.salah{border:2px solid #d93025;color:#d93025}
+  #salahTgl{color:#d93025;font-size:.85rem;margin-top:4px}
+  :root:root{color-scheme:dark;--bg:#000;--kartu:#121212;--teks:#f2f2f2;--redup:#a3a3a3;--garis:#2e2e2e;--aksen:#ffd60a;--atas:#000}
+  body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  input,textarea{-webkit-user-select:text;user-select:text}
+  .logo{display:block;margin:0 auto 6px}
+  h1{text-align:center}
+</style>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+<main>
+  <svg class="logo" width="56" height="56" viewBox="0 0 24 24" fill="#ffd60a" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-13h-7z"/></svg>
+  <h1>Pengeluaran harian</h1>
+
+  <div class="kartu">
+    <select id="hariPilih" aria-label="Tanggal"><option value="0">Hari ini</option><option value="1">Kemarin</option><option value="lain">Pilih tanggal lain</option></select>
+    <input id="tgl" inputmode="text" placeholder="Ketik tanggal, misal 25/12" aria-label="Ketik tanggal" hidden>
+    <div id="salahTgl" role="alert" hidden>Tanggal salah. Tulis seperti 12/12/2026</div>
+    <input id="nominal" type="number" inputmode="numeric" min="1" placeholder="Nominal (Rp)" aria-label="Nominal">
+    <select id="kategori" aria-label="Kategori"><option>Makan</option><option>Minum</option><option>Rokok</option><option>Transport</option><option>Jajan</option><option>Tagihan</option></select>
+    <input id="ket" placeholder="Keterangan (opsional)" aria-label="Keterangan">
+    <button id="tambah">Tambah</button>
+    <div class="kecil" id="info" aria-live="polite"></div>
+  </div>
+
+  <div class="kartu">
+    <input id="bulan" type="month" min="2020-01" max="2030-12" aria-label="Pilih bulan">
+    <div id="salahBulan" role="alert" style="color:#ff6b60;font-size:.85rem" hidden>Tahun harus 2020 sampai 2030</div>
+    <div class="total" id="total"></div>
+    <div class="kecil" id="rata"></div>
+  </div>
+
+  <div class="menu">
+    <button data-buka="popBoros">Paling boros</button>
+    <button data-buka="popRincian">Rincian</button>
+    <button data-buka="popRekap">Rekap</button>
+  </div>
+
+  <dialog id="popBoros">
+    <h2>Paling boros</h2>
+    <p id="juara"></p>
+    <div id="boros"></div>
+    <p class="kecil">Bulan yang dipilih, tanpa Tagihan.</p>
+    <button data-tutup>Tutup</button>
+  </dialog>
+  <dialog id="popRincian">
+    <h2>Rincian bulan ini</h2>
+    <div id="perKategori"></div>
+    <p class="kecil">Semua catatan</p>
+    <div id="daftar"></div>
+    <button data-tutup>Tutup</button>
+  </dialog>
+  <dialog id="popRekap">
+    <h2>Rekap semua bulan</h2>
+    <div id="rekap"></div>
+    <button data-tutup>Tutup</button>
+  </dialog>
+  <p class="kecil">Data tersimpan di browser perangkat ini saja.</p>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const rp = n => "Rp" + n.toLocaleString("id-ID");
+  const KUNCI = "pengeluaran";
+  let data = [];
+  try { data = JSON.parse(localStorage.getItem(KUNCI)) || []; } catch (e) {}
+
+  const hariIni = new Date();
+  const lokal = new Date(hariIni - hariIni.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  $("bulan").value = lokal.slice(0, 7);
+
+  const tanggalMundur = n => {
+    const d = new Date();
+    d.setDate(d.getDate() - n);
+    return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  };
+  function tandaiTanggal(salah) {
+    $("tgl").classList.toggle("salah", salah);
+    $("tgl").setAttribute("aria-invalid", salah);
+    $("salahTgl").hidden = !salah;
+  }
+  $("hariPilih").onchange = () => {
+    $("tgl").hidden = $("hariPilih").value !== "lain";
+    tandaiTanggal(false);
+  };
+  // cek lagi setelah selesai mengetik; merahnya hilang saat mulai diperbaiki
+  $("tgl").oninput = () => tandaiTanggal(false);
+  $("tgl").onchange = () => tandaiTanggal($("tgl").value !== "" && !bacaTanggal($("tgl").value));
+
+  const TAHUN_MAKS = 2030; // ganti di sini kalau mau lebih jauh
+  const tahunSalah = tgl => +tgl.slice(0, 4) > TAHUN_MAKS || +tgl.slice(0, 4) < 2020;
+
+  // menerima 25/12, 25-12, 25 12, atau 25/12/2026
+  function bacaTanggal(teks) {
+    const m = teks.trim().match(/^(\d{1,2})[\/\-. ](\d{1,2})(?:[\/\-. ](\d{4}|\d{2}))?$/);
+    if (!m) return null;
+    const h = +m[1], b = +m[2];
+    const t = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : new Date().getFullYear();
+    if (t > TAHUN_MAKS || t < 2020) return null;
+    const d = new Date(t, b - 1, h);
+    if (d.getDate() !== h || d.getMonth() !== b - 1) return null;
+    return `${t}-${String(b).padStart(2, "0")}-${String(h).padStart(2, "0")}`;
+  }
+
+  function simpan() {
+    try { localStorage.setItem(KUNCI, JSON.stringify(data)); }
+    catch (e) { $("info").textContent = "Data gagal disimpan di browser ini."; }
+  }
+
+  // membuat satu baris: teks kiri, teks kanan
+  function baris(wadah, kiri, kanan) {
+    const d = document.createElement("div");
+    d.className = "baris";
+    const a = document.createElement("span"), b = document.createElement("b");
+    a.textContent = kiri; b.textContent = kanan;
+    d.append(a, b);
+    $(wadah).appendChild(d);
+    return d;
+  }
+
+  function jumlahPer(list, kunci) {
+    const hasil = {};
+    list.forEach(x => hasil[kunci(x)] = (hasil[kunci(x)] || 0) + x.nominal);
+    return Object.entries(hasil);
+  }
+
+  // ganti baris catatan menjadi kotak untuk mengetik tanggal yang benar
+  function ubahTanggal(barisnya, x) {
+    const input = document.createElement("input");
+    input.value = x.tgl.split("-").reverse().join("/");
+    input.setAttribute("aria-label", "Tanggal yang benar");
+    const ok = document.createElement("button");
+    ok.className = "hapus"; ok.textContent = "Simpan";
+    ok.onclick = () => {
+      const baru = bacaTanggal(input.value);
+      if (!baru) {
+        input.style.borderColor = input.style.color = "#d93025";
+        pesan.textContent = "Tanggal salah. Tulis seperti 12/12/2026";
+        return;
+      }
+      x.tgl = baru;
+      $("bulan").value = baru.slice(0, 7);
+      simpan(); tampil();
+    };
+    const pesan = document.createElement("span");
+    pesan.style.cssText = "color:#d93025;font-size:.85rem;flex-basis:100%";
+    barisnya.style.flexWrap = "wrap";
+    input.style.cssText = "flex:1;width:auto;margin:0";
+    barisnya.replaceChildren(input, ok, pesan);
+    input.focus();
+  }
+
+  function tampil() {
+    const bulan = $("bulan").value;
+    const isi = data.filter(x => x.tgl.startsWith(bulan)).sort((a, b) => b.tgl.localeCompare(a.tgl));
+    const total = isi.reduce((t, x) => t + x.nominal, 0);
+    const hari = new Set(isi.map(x => x.tgl)).size;
+    $("total").textContent = rp(total);
+    $("rata").textContent = hari ? `Rata-rata ${rp(Math.round(total / hari))} per hari yang tercatat` : "Belum ada catatan di bulan ini";
+    ["perKategori", "daftar", "rekap", "boros"].forEach(id => $(id).textContent = "");
+    jumlahPer(isi, x => x.kategori).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => baris("perKategori", k, rp(v)));
+    const jajan = isi.filter(x => x.kategori !== "Tagihan");
+    const totalJajan = jajan.reduce((t, x) => t + x.nominal, 0);
+    const urutan = jumlahPer(jajan, x => x.kategori).sort((a, b) => b[1] - a[1]);
+    $("juara").textContent = urutan.length
+      ? `Paling boros: ${urutan.filter(u => u[1] === urutan[0][1]).map(u => u[0]).join(" dan ")} (${rp(urutan[0][1])})`
+      : "Belum ada data.";
+    urutan.forEach(([k, v], i) => baris("boros", `${i + 1}. ${k} · ${Math.round(v / totalJajan * 100)}%`, rp(v)));
+
+    // catatan bertahun salah selalu ditampilkan paling atas supaya bisa diperbaiki
+    [...data.filter(x => tahunSalah(x.tgl)), ...isi.filter(x => !tahunSalah(x.tgl))].forEach(x => {
+      const d = baris("daftar", `${new Date(x.tgl + "T00:00").toLocaleDateString("id-ID", { day: "numeric", month: "short", ...(tahunSalah(x.tgl) && { year: "numeric" }) })} · ${x.kategori}${x.ket ? " · " + x.ket : ""}`, rp(x.nominal));
+      const h = document.createElement("button");
+      h.className = "hapus"; h.textContent = "Hapus";
+      h.onclick = () => {
+        if (h.textContent === "Hapus") { h.textContent = "Yakin?"; return; }
+        data.splice(data.indexOf(x), 1); simpan(); tampil();
+      };
+      const u = document.createElement("button");
+      u.className = "hapus"; u.textContent = "Ubah";
+      u.onclick = () => ubahTanggal(d, x);
+      if (tahunSalah(x.tgl)) d.style.color = "#d93025";
+      d.append(u, h);
+    });
+    jumlahPer(data, x => x.tgl.slice(0, 7)).sort().reverse().forEach(([k, v]) =>
+      baris("rekap", new Date(k + "-01T00:00").toLocaleDateString("id-ID", { month: "long", year: "numeric" }), rp(v)));
+  }
+
+  $("tambah").onclick = () => {
+    const pilih = $("hariPilih").value;
+    const tgl = pilih === "lain" ? bacaTanggal($("tgl").value) : tanggalMundur(Number(pilih));
+    const nominal = Math.round(Number($("nominal").value));
+    tandaiTanggal(!tgl);
+    if (!tgl || !(nominal > 0)) { $("info").textContent = tgl ? "Isi nominal dulu." : ""; return; }
+    data.push({ tgl, nominal, kategori: $("kategori").value, ket: $("ket").value.trim() });
+    $("info").textContent = "Tercatat.";
+    $("bulan").value = tgl.slice(0, 7);
+    $("nominal").value = $("ket").value = "";
+    simpan(); tampil();
+  };
+  // max di HTML tidak mencegah tahun diketik manual, jadi dicek lagi di sini
+  $("bulan").onchange = () => {
+    const v = $("bulan").value;
+    if (v.startsWith("0")) return; // tahun masih diketik
+    const salah = !/^\d{4}-\d{2}$/.test(v) || tahunSalah(v);
+    $("salahBulan").hidden = !salah;
+    if (salah) $("bulan").value = lokal.slice(0, 7);
+    tampil();
+  };
+  document.querySelectorAll("[data-buka]").forEach(b =>
+    b.onclick = () => $(b.dataset.buka).showModal());
+  document.querySelectorAll("[data-tutup]").forEach(b =>
+    b.onclick = () => b.closest("dialog").close());
+  tampil();
+</script>
+<script>if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>
